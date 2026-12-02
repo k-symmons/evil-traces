@@ -432,3 +432,23 @@ This function returns `point-min' and `point-max' as the sole window range."
            [return])
           (evil-traces--should-have-hls nil)
           "ert\ndeftest\nevil\n[t]rreplaces\ntest\nsubstitute\n()\n")))))
+
+(ert-deftest evil-traces-test-shell-completion ()
+  "Test completion for :! shell commands."
+  (let* ((dir (make-temp-file "evil-traces-test-" t))
+         (file (expand-file-name "evil-traces-unique-file.txt" dir))
+         (default-directory (file-name-as-directory dir)))
+    (unwind-protect
+        (progn
+          (write-region "" nil file)
+          (evil-traces--with-test-env
+            (evil-test-buffer
+              "[t]est\nabcde\npotato\nteletubby\n"
+              (":2,3!cat evil-traces-unique\t"
+               (evil-traces--kbd-confirm-hls
+                '((evil-traces-shell-command . ((6 19 face evil-traces-shell-command)))))
+               "\M-:(should (string-prefix-p \"2,3!cat evil-traces-unique-file.txt\" (with-current-buffer \" *Minibuf-1*\" (minibuffer-contents-no-properties))))\^M"
+               "\C-g")
+              (evil-traces--should-have-hls nil)
+              "[t]est\nabcde\npotato\nteletubby\n")))
+      (delete-directory dir t))))

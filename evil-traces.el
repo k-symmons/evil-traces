@@ -337,11 +337,14 @@ Highlight suspension is determined by `evil-traces-suspend-function'."
     (funcall runner 'stop arg)
     (funcall runner 'start arg)))
 
-(defmacro evil-traces-deftype (name runner)
+(defmacro evil-traces-deftype (name runner &rest body)
   "Define `evil-ex' argument type NAME with runner function RUNNER.
 RUNNER should be a function as described by `evil-ex-define-argument-type'.
 evil-traces will automatically create a wrapper around RUNNER that handles
-highlight delays and suspension."
+highlight delays and suspension.
+
+Additional keyword arguments in BODY are passed through to
+`evil-ex-define-argument-type'."
   (declare (indent 2))
   (cl-assert (symbolp name))
   (let ((runner-var (cl-gensym "evil-traces--runner-"))
@@ -349,6 +352,7 @@ highlight delays and suspension."
         (arg (cl-gensym "arg-")))
     `(progn
        (evil-ex-define-argument-type ,name
+         ,@body
          :runner
          (lambda (,flag &optional ,arg)
            ,(format "Run `%s' with highlight delays and possible suspensions." runner)
@@ -401,13 +405,33 @@ DEFAULT-RANGE may be either 'line or 'buffer."
     (lambda (flag &optional _arg)
       (evil-traces--hl-simple flag 'evil-traces-normal 'evil-traces-normal 'line)))
 
-(evil-traces-deftype evil-traces-shell-command
-    (lambda (flag &optional _arg)
-      (evil-traces--hl-simple flag 'evil-traces-shell-command 'evil-traces-shell-command)))
-
 (evil-traces-deftype evil-traces-yank
     (lambda (flag &optional _arg)
       (evil-traces--hl-simple flag 'evil-traces-yank 'evil-traces-yank 'line)))
+
+;; ** Shell Command
+(defun evil-traces--shell-completion-at-point ()
+  "Delegate completion to Evil's `shell' argument completer."
+  (pcase (evil-ex-argument-handler-completer
+          (alist-get 'shell evil-ex-argument-types))
+    (`(collection . ,table)
+     (list (point-min) (point-max) table))
+    (`(completion-at-point . ,completer)
+     (funcall completer))))
+
+(defun evil-traces--hl-shell-command (flag &optional arg)
+  "Preview the :! shell command.
+FLAG is one of `start', `update', or `stop'.
+ARG is the ex argument."
+  (let ((runner (evil-ex-argument-handler-runner
+                 (alist-get 'shell evil-ex-argument-types))))
+    (when runner
+      (funcall runner flag arg)))
+  (evil-traces--hl-simple flag 'evil-traces-shell-command 'evil-traces-shell-command))
+
+(evil-traces-deftype evil-traces-shell-command
+    evil-traces--hl-shell-command
+  :completion-at-point evil-traces--shell-completion-at-point)
 
 ;; ** Move / Copy
 (defun evil-traces--parse-move (arg)
